@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   package:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -17,6 +17,7 @@ jobs:
       - name: Build and verify iPhone application
         run: |
           set -euo pipefail
+          export DEVELOPER_DIR="$(python3 -c 'import glob,re; print(max(glob.glob("/Applications/Xcode_26*.app"),key=lambda path:tuple(map(int,re.findall(r"[0-9]+",path)))))')/Contents/Developer"
           xcodebuild -version
           sdk=$(xcrun --sdk iphoneos --show-sdk-path)
           app=Payload/Funkort.app
