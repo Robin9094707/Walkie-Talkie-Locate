@@ -1,0 +1,35 @@
+name: iOS
+on:
+  push:
+    branches: [main]
+    paths: ['*.swift', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify iPhone application
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          app=Payload/Funkort.app
+          mkdir -p "$app"
+          swift Icon.swift "$app"
+          xcrun --sdk iphoneos swiftc -sdk "$sdk" -target arm64-apple-ios26.0 -swift-version 5 -parse-as-library -O Funkort.swift -o "$app/Funkort"
+          plutil -lint "$app/Info.plist"
+          lipo -verify_arch arm64 "$app/Funkort"
+          zip -qr Funkort.ipa Payload
+          unzip -t Funkort.ipa
+          shasum -a 256 Funkort.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Funkort-IPA
+          path: Funkort.ipa
+          if-no-files-found: error
