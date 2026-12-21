@@ -24,7 +24,7 @@ jobs:
           swift Icon.swift "$app"
           xcrun --sdk iphoneos swiftc -sdk "$sdk" -target arm64-apple-ios26.0 -swift-version 5 -parse-as-library -O Funkort.swift -o "$app/Funkort"
           plutil -lint "$app/Info.plist"
-          lipo -verify_arch arm64 "$app/Funkort"
+          lipo "$app/Funkort" -verify_arch arm64
           zip -qr Funkort.ipa Payload
           unzip -t Funkort.ipa
           shasum -a 256 Funkort.ipa
