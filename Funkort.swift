@@ -68,6 +68,32 @@ struct Radio:Identifiable {
 final class NoRedirect:NSObject,URLSessionTaskDelegate {
     func urlSession(_ session:URLSession, task:URLSessionTask, willPerformHTTPRedirection response:HTTPURLResponse, newRequest request:URLRequest, completionHandler:@escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
+enum ResponseIssue {
+    static func describe(_ data:Data, status:Int, step:String) -> Problem {
+        var kind = data.isEmpty ? "Leer" : "Text"
+        var reason = "Keine eindeutige Begründung."
+        var provider = ""
+        if let obj = try? JSONSerialization.jsonObject(with:data) as? Row {
+            kind = "JSON"
+            if let code = obj.field("code","error_code","errorCode"), code.count <= 6, let number = Int(code) {
+                provider = " · Anbieter \(number)"
+            }
+            // Only return a fixed category. Server text may contain account data.
+            let msg = ["message","msg","detail","error","error_description"].compactMap { obj[$0] as? String }.joined(separator:" ").lowercased()
+            func mentions(_ words:[String]) -> Bool { words.contains { msg.contains($0) } }
+            if mentions(["captcha","security verification","人机验证"]) { reason = "Hinweis auf eine Sicherheitsprüfung. Diese wird in Funkort noch nicht unterstützt." }
+            else if mentions(["too many","rate limit","frequent","频繁"]) { reason = "Hinweis auf ein Anfragelimit. Bitte vor weiteren Versuchen warten." }
+            else if mentions(["missing parameter","required field","invalid parameter","参数错误"]) { reason = "Der Anbieter meldet ein Problem mit den Anfragefeldern." }
+            else if mentions(["invalid client","unauthorized_client","unsupported_client"]) { reason = "Hinweis auf eine fehlende App-Zulassung." }
+            else if mentions(["invalid email","email format"]) { reason = "Hinweis auf das Format der E-Mail-Adresse." }
+        } else if let prefix = String(data:data.prefix(128),encoding:.utf8)?.lowercased(), prefix.contains("<html") || prefix.contains("<!doctype html") {
+            kind = "HTML"
+        }
+        let tip = status == 403 ? " Zugriff abgelehnt. Bitte verwende vorerst Ola Radio. Ein Passwortwechsel ist aus dieser Meldung nicht ableitbar." : ""
+        return Problem("\(step) · HTTP \(status) · \(kind)\(provider)\n\(reason)\(tip)")
+    }
+}
+
 struct Ola {
     static let session:URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -90,7 +116,7 @@ struct Ola {
         }
         let (data,response) = try await Self.session.data(for:req)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200...299).contains(status) else { throw Problem("\(step) · HTTP \(status)") }
+        guard (200...299).contains(status) else { throw ResponseIssue.describe(data,status:status,step:step) }
         guard let raw = try? JSONSerialization.jsonObject(with:data) else { throw Problem("\(step) · Antwort nicht lesbar") }
         if let obj = raw as? Row {
             if let c = obj.field("code"), !["0","200","000000"].contains(c) {
@@ -212,7 +238,7 @@ struct Home:View {
                 VStack(spacing:18) {
                     Image(systemName:"antenna.radiowaves.left.and.right.circle.fill").font(.system(size:84)).foregroundStyle(.white,.blue.gradient)
                     Text("Funkort").font(.largeTitle.bold())
-                    Text("Deine Funkgeräte auf einer Karte").foregroundStyle(.secondary)
+                    Text("Diagnoseversion · Deine Funkgeräte auf einer Karte").foregroundStyle(.secondary)
                     Picker("Zugang",selection:$useCode) {
                         Text("Passwort").tag(false)
                         Text("E-Mail-Code").tag(true)
@@ -365,7 +391,7 @@ struct Home:View {
                 secret = ""; service = api; showList = true
                 await fetch(api)
             }
-        } catch { note = error.localizedDescription }
+        } catch { secret = ""; note = error.localizedDescription }
     }
     func refresh() async {
         guard !busy,let api = service else { return }
