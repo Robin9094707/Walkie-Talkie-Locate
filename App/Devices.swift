@@ -77,7 +77,7 @@ struct DeviceList:View {
             }
             Spacer()
             if let b = d.battery { Battery(level:b).font(.caption) }
-        }.padding(.vertical,4)
+        }.padding(.vertical,4).alignmentGuide(.listRowSeparatorLeading) { _ in 60 }
     }
 }
 

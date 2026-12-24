@@ -21,9 +21,11 @@ extension Position {
 struct Avatar:View {
     let device:Device
     var size:CGFloat = 46
+    var ring = false
     var body:some View {
         Image(systemName:device.symbol).font(.system(size:size*0.42,weight:.semibold)).foregroundStyle(.white)
             .frame(width:size,height:size).background(device.color.gradient,in:Circle())
+            .overlay { if ring { Circle().stroke(.white,lineWidth:3) } }
             .overlay(alignment:.bottomTrailing) {
                 if let online = device.online {
                     Circle().fill(online ? Color.green : Color.gray).frame(width:size*0.27,height:size*0.27)
@@ -54,7 +56,7 @@ struct Marker3D:View {
     let selected:Bool
     var body:some View {
         VStack(spacing:-3) {
-            Avatar(device:device,size:selected ? 54 : 42).overlay(Circle().stroke(.white,lineWidth:3))
+            Avatar(device:device,size:selected ? 54 : 42,ring:true)
             Image(systemName:"triangle.fill").font(.system(size:11)).rotationEffect(.degrees(180)).foregroundStyle(.white)
         }
         .shadow(color:.black.opacity(0.3),radius:5,y:3)

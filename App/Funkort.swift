@@ -32,6 +32,8 @@ struct Root:View {
             }
         }
         #if SCREENSHOTS
+        .sheet(isPresented:.constant(ProcessInfo.processInfo.arguments.contains("-detail"))) { NavigationStack { DeviceDetail(id:"demo1") } }
+        .sheet(isPresented:.constant(ProcessInfo.processInfo.arguments.contains("-edit"))) { DeviceEditor(device:Model.sampleDevices()[1],isNew:false) }
         .onAppear {
             let args = ProcessInfo.processInfo.arguments
             if !args.contains("-empty") { model.startDemo() }

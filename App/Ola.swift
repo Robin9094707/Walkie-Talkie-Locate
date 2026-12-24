@@ -180,7 +180,7 @@ struct Ola {
     }
     /// Asks both servers without any account data, so the user can tell a blocked gateway from a wrong password.
     static func check() async -> [Check] {
-        func status(_ request:URLRequest) async -> (Int,Data,String) {
+        @Sendable func status(_ request:URLRequest) async -> (Int,Data,String) {
             do {
                 let (data,response) = try await session.data(for:request)
                 return ((response as? HTTPURLResponse)?.statusCode ?? 0,data,"")
@@ -190,7 +190,8 @@ struct Ola {
         login.httpMethod = "POST"
         login.setValue("application/json",forHTTPHeaderField:"Content-Type")
         login.httpBody = Data("{}".utf8)
-        async let a = status(login)
+        let probe = login
+        async let a = status(probe)
         async let b = status(URLRequest(url:URL(string:pttBase + "api/app/ptt/list")!))
         let (account,ptt) = await (a,b)
         let blocked = account.0 == 403
