@@ -2,7 +2,7 @@ name: iOS
 on:
   push:
     branches: [main]
-    paths: ['*.swift', '.github/workflows/ios.yml']
+    paths: ['**.swift', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,11 +19,13 @@ jobs:
           set -euo pipefail
           export DEVELOPER_DIR="$(python3 -c 'import glob,re; print(max(glob.glob("/Applications/Xcode_26*.app"),key=lambda path:tuple(map(int,re.findall(r"[0-9]+",path)))))')/Contents/Developer"
           xcodebuild -version
+          xcrun --sdk macosx swiftc -swift-version 5 App/Core.swift App/Ola.swift Tests/main.swift -o /tmp/tests
+          /tmp/tests
           sdk=$(xcrun --sdk iphoneos --show-sdk-path)
           app=Payload/Funkort.app
           mkdir -p "$app"
           swift Icon.swift "$app"
-          xcrun --sdk iphoneos swiftc -sdk "$sdk" -target arm64-apple-ios26.0 -swift-version 5 -parse-as-library -O Funkort.swift -o "$app/Funkort"
+          xcrun --sdk iphoneos swiftc -sdk "$sdk" -target arm64-apple-ios26.0 -swift-version 5 -parse-as-library -O -wmo App/*.swift -o "$app/Funkort"
           plutil -lint "$app/Info.plist"
           lipo "$app/Funkort" -verify_arch arm64
           zip -qr Funkort.ipa Payload
@@ -34,3 +36,38 @@ jobs:
           name: Funkort-IPA
           path: Funkort.ipa
           if-no-files-found: error
+  screenshots:
+    # Runs the interface with sample data in the simulator. Does not block the IPA.
+    runs-on: macos-26
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Photograph the interface in the simulator
+        run: |
+          set -euo pipefail
+          app=Funkort.app
+          mkdir -p "$app" shots
+          swift Icon.swift "$app"
+          plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' "$app/Info.plist"
+          xcrun --sdk iphonesimulator swiftc -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios26.0-simulator -swift-version 5 -parse-as-library -D SCREENSHOTS App/*.swift -o "$app/Funkort"
+          codesign -s - "$app"
+          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print([d["udid"] for r,v in json.load(sys.stdin)["devices"].items() if "iOS-26" in r for d in v if "iPhone" in d["name"]][-1])')
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id"
+          xcrun simctl install "$id" "$app"
+          shoot() { name=$1; shift; xcrun simctl launch --terminate-running-process "$id" eu.simplexsmp.funkort "$@"; sleep 12; xcrun simctl io "$id" screenshot "shots/$name.png"; }
+          shoot karte -map
+          shoot auswahl -select
+          shoot geraete -devices
+          shoot verbindung -account
+          shoot start -empty
+          xcrun simctl ui "$id" appearance dark
+          shoot dunkel -select
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Bildschirmfotos
+          path: shots
