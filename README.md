@@ -12,7 +12,13 @@ Das ist keine Fernortung. Das Funkgerät meldet seinen Standort nur an den Ola-S
 
 ## Ola-Anbindung (experimentell)
 
-Die Pfade stammen aus Ola Radio für Android 2.5.11. Stand Dezember 2026 beantwortet der Gateway alles unter `/alervites_radio_en/api/` mit HTTP 403, auch erfundene Pfade und leere Anfragen. Er lehnt also ab, bevor Konto und Passwort geprüft werden. Welche Angaben er erwartet, ist nicht bekannt. „Verbindung prüfen“ in der App testet das ohne Kontodaten. Anmeldung und Datenformate sind deshalb unbestätigt.
+Die Pfade und das Verhalten stammen aus Ola Radio für Android 2.5.11. Stand Dezember 2026 ist der Ablauf so weit bekannt:
+
+1. Ohne den Header `x-appserv-id: alervites_radio_en` antwortet der Gateway mit HTTP 403, bevor er irgendetwas prüft. Funkort sendet diesen Header jetzt.
+2. Mit dem Header prüft der Server den Zeitstempel (`x-timestamp`, Millisekunden). Funkort gleicht die Uhr bei Bedarf am Server ab.
+3. Danach verlangt der Server **verschlüsselte Anfragen** und antwortet sonst mit `{"code":10005,"msg":"Illegal Access!"}`. Die App verschlüsselt den Anfrageinhalt (AES-CBC, Schlüssel über ein Feld `encryptionIdx`, zusätzlich RSA). Dieses Verfahren ist aus der stripped-Firmware/Binärdatei nicht zuverlässig rekonstruierbar.
+
+Deshalb funktioniert die Ola-Anmeldung in Funkort noch nicht. „Verbindung prüfen“ in der App zeigt genau, an welcher dieser Stufen es steht. Um weiterzukommen, bräuchte es einen Mitschnitt einer echten, entschlüsselten App-Anfrage (Flutter-Apps umgehen System-Proxy und Nutzer-Zertifikate, das ist aufwändig).
 
 Die Firmware V26032 des AT1 hilft dabei nicht: Das Gerät spricht mit `eu-access2c.olaradio.top` über ein eigenes Protobuf-Protokoll (GWPTT), nicht über die Konto-API der App.
 

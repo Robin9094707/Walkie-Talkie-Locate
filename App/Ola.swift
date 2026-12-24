@@ -98,23 +98,54 @@ struct Ola {
         return URLSession(configuration:c,delegate:NoRedirect(),delegateQueue:nil)
     }()
     let token:String
+
+    // The gateway rejects any request without this header with HTTP 403, before it reads
+    // the account. Confirmed against the live server, December 2026. See Ola.headers.
+    static let appServId = "alervites_radio_en"
+    // Difference between the server clock and ours, learned from a 10004 reply (milliseconds).
+    nonisolated(unsafe) static var clockOffset:Int64 = 0
+
+    private static var deviceId:String {
+        if let id = UserDefaults.standard.string(forKey:"ola.device") { return id }
+        let id = "ios-" + UUID().uuidString.lowercased()
+        UserDefaults.standard.set(id,forKey:"ola.device")
+        return id
+    }
+    /// The headers the Android app 2.5.11 sends on every request.
+    static func headers(_ token:String = "") -> [String:String] {
+        let ms = Int64(Date().timeIntervalSince1970 * 1000) + clockOffset
+        var h = ["Accept":"application/json","x-appserv-id":appServId,"x-timestamp":String(ms),
+                 "x-lang":"en","x-device-id":deviceId,"accept-language":"en"]
+        if !token.isEmpty { h["Authorization"] = "Bearer " + token }
+        return h
+    }
     func call(_ path:String, _ step:String, body:Row? = nil) async throws -> Any {
         let base = path.hasPrefix("user/") ? Self.accountBase : Self.pttBase
         var req = URLRequest(url:URL(string:base + path)!)
-        req.setValue("application/json",forHTTPHeaderField:"Accept")
-        if !token.isEmpty { req.setValue("Bearer " + token,forHTTPHeaderField:"Authorization") }
+        for (k,v) in Self.headers(token) { req.setValue(v,forHTTPHeaderField:k) }
         if let body {
             req.httpMethod = "POST"
             req.setValue("application/json",forHTTPHeaderField:"Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject:body)
         }
-        let (data,response) = try await Self.session.data(for:req)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        var (data,response) = try await Self.session.data(for:req)
+        var status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // Our clock is off: adopt the server time and try once more.
+        if let obj = try? JSONSerialization.jsonObject(with:data) as? Row, obj.field("code") == "10004",
+           let sys = (obj["data"] as? Row)?.field("sysTime"), let serverMs = Int64(sys) {
+            Self.clockOffset = serverMs - Int64(Date().timeIntervalSince1970 * 1000)
+            for (k,v) in Self.headers(token) { req.setValue(v,forHTTPHeaderField:k) }
+            (data,response) = try await Self.session.data(for:req)
+            status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        }
         guard (200...299).contains(status) else { throw ResponseIssue.describe(data,status:status,step:step) }
         guard let raw = try? JSONSerialization.jsonObject(with:data) else { throw Problem("\(step) · Antwort nicht lesbar") }
         if let obj = raw as? Row {
             if let c = obj.field("code"), !["0","200","000000"].contains(c) {
-                throw Problem("\(step) · Anbieter-Code \(Int(c).map { String($0) } ?? "unbekannt")")
+                if c == "10005" {
+                    throw Problem("Der Ola-Server erwartet verschlüsselte Anfragen (Code 10005). Dieses Verfahren kennt Funkort noch nicht, deshalb ist die Anmeldung über Ola zurzeit nicht möglich. Deine Geräte verwaltest du weiter ohne Ola.",status:200)
+                }
+                throw Problem("\(step) · Anbieter-Code \(Int(c).map { String($0) } ?? "unbekannt")",status:200)
             }
             return obj["data"] ?? obj["result"] ?? obj
         }
@@ -189,15 +220,25 @@ struct Ola {
         var login = URLRequest(url:URL(string:accountBase + "user/login")!)
         login.httpMethod = "POST"
         login.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        for (k,v) in headers() { login.setValue(v,forHTTPHeaderField:k) }
         login.httpBody = Data("{}".utf8)
         let probe = login
         async let a = status(probe)
         async let b = status(URLRequest(url:URL(string:pttBase + "api/app/ptt/list")!))
         let (account,ptt) = await (a,b)
-        let blocked = account.0 == 403
+        let code = (try? JSONSerialization.jsonObject(with:account.1) as? Row)?.field("code")
+        let reached = account.0 == 200   // the gateway let us through to the application
+        let accountDetail:String
+        switch (account.0,code) {
+        case (0,_): accountDetail = "Nicht erreichbar: " + account.2
+        case (403,_): accountDetail = "HTTP 403 · Zugang gesperrt (Header fehlt)"
+        case (_,"10005"): accountDetail = "Erreicht · erwartet aber verschlüsselte Anfragen"
+        case (_,"10004"): accountDetail = "Erreicht · nur die Uhrzeit war nicht synchron"
+        case (200,_): accountDetail = "Erreicht · Code \(code ?? "?")"
+        default: accountDetail = "HTTP \(account.0)"
+        }
         return [
-            Check(id:"Konto-Server",good:account.0 != 0 && account.0 < 500 && account.0 != 404 && !blocked,
-                  detail:account.0 == 0 ? "Nicht erreichbar: " + account.2 : blocked ? "HTTP 403 · sperrt vor der Anmeldung" : "HTTP \(account.0) · antwortet"),
+            Check(id:"Konto-Server",good:reached,detail:accountDetail),
             Check(id:"EU-Funkserver",good:ptt.0 != 0 && ptt.0 < 500,
                   detail:ptt.0 == 0 ? "Nicht erreichbar: " + ptt.2 : "HTTP \(ptt.0) · antwortet")
         ]

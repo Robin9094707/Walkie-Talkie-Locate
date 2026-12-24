@@ -24,7 +24,7 @@ for scale in [2,3] {
 let info:[String:Any] = [
  "CFBundleIdentifier":"eu.simplexsmp.funkort", "CFBundleName":"Funkort",
  "CFBundleExecutable":"Funkort","CFBundlePackageType":"APPL","CFBundleInfoDictionaryVersion":"6.0",
- "CFBundleShortVersionString":"0.2.0","CFBundleVersion":ProcessInfo.processInfo.environment["GITHUB_RUN_NUMBER"] ?? "1",
+ "CFBundleShortVersionString":"0.3.0","CFBundleVersion":ProcessInfo.processInfo.environment["GITHUB_RUN_NUMBER"] ?? "1",
  "CFBundleDevelopmentRegion":"de","LSRequiresIPhoneOS":true,"MinimumOSVersion":"26.0",
  "UIDeviceFamily":[1],"CFBundleSupportedPlatforms":["iPhoneOS"],"UILaunchScreen": [String:String](),
  "CFBundleIcons":["CFBundlePrimaryIcon":["CFBundleIconFiles":["Radio"]]],

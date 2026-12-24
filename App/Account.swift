@@ -64,7 +64,7 @@ struct AccountScreen:View {
             } label: { HStack { Text("Anmelden").frame(maxWidth:.infinity); if model.busy { ProgressView() } } }
                 .bold().disabled(address.isEmpty || secret.isEmpty || model.busy)
         } header: { Text("Mit Ola verbinden (experimentell)") } footer: {
-            Text("Ola sperrt diesen Zugang derzeit möglicherweise. Prüfe zuerst unten die Verbindung. Dein Passwort geht nur an den Ola-Server und wird nie gespeichert, „Angemeldet bleiben“ sichert nur die Sitzung im Schlüsselbund. Konten über Apple, Google oder Telefonnummer gehen hier nicht.")
+            Text("Hinweis: Ola erwartet verschlüsselte Anfragen (Servercode 10005). Dieses Verfahren kennt Funkort noch nicht, deshalb schlägt die Anmeldung zurzeit fehl. Prüfe das unten mit „Verbindung prüfen“. Dein Passwort geht nur an den Ola-Server und wird nie gespeichert. Konten über Apple, Google oder Telefonnummer gehen hier nicht.")
         }
     }
     private var diagnosis:some View {
