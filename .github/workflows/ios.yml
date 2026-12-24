@@ -38,6 +38,7 @@ jobs:
           if-no-files-found: error
   screenshots:
     # Runs the interface with sample data in the simulator. Does not block the IPA.
+    needs: package
     runs-on: macos-26
     timeout-minutes: 20
     continue-on-error: true
