@@ -44,9 +44,8 @@ jobs:
           if-no-files-found: error
   screenshots:
     # Runs the interface with sample data in the simulator. Does not block the IPA.
-    needs: package
-    runs-on: macos-26
-    timeout-minutes: 20
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 30
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +58,7 @@ jobs:
           mkdir -p "$app" shots
           swift Icon.swift "$app"
           plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' "$app/Info.plist"
-          xcrun --sdk iphonesimulator swiftc -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios26.0-simulator -swift-version 5 -parse-as-library -D SCREENSHOTS App/*.swift -o "$app/Funkort"
+          xcrun --sdk iphonesimulator swiftc -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$(uname -m)-apple-ios26.0-simulator" -swift-version 5 -parse-as-library -D SCREENSHOTS App/*.swift -o "$app/Funkort"
           codesign -s - "$app"
           id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print([d["udid"] for r,v in json.load(sys.stdin)["devices"].items() if "iOS-26" in r for d in v if "iPhone" in d["name"]][-1])')
           xcrun simctl boot "$id"
